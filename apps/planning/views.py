@@ -12,7 +12,7 @@ from apps.people.models import Child
 from apps.classrooms.models import Room
 
 from .models import Placement, MoveUpPlan
-from .dashboard_logic import build_dashboard_data, build_global_stats
+from .dashboard_logic import build_dashboard_data, build_global_stats, build_monthly_occupancy
 from .dashboard_logic import get_center_occupancy_projections
 from .projections import build_planning_overview, child_planning_detail
 
@@ -81,6 +81,15 @@ def planning_overview(request):
         request,
         "planning/overview.html",
         build_planning_overview(),
+    )
+
+
+@login_required
+def occupancy_report(request):
+    return render(
+        request,
+        "planning/occupancy.html",
+        {"year_reports": build_monthly_occupancy()},
     )
 
 

@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+
+{% block title %}Monthly Occupancy{% endblock %}
+
+{% block content %}
+<style>
+  .department-in > * { background-color: #d3e2e4 !important; }
+  .department-tl > * { background-color: #f0c4c8 !important; }
+  .department-tr > * { background-color: #c7d8f1 !important; }
+  .department-ps > * { background-color: #f5c49f !important; }
+  .occupancy-total > * { background-color: #d6d6d6 !important; font-weight: 700; }
+  .occupancy-year { background-color: #c9d9f3 !important; }
+  td.occupancy-projected { color: #d35400 !important; font-weight: 600; }
+  .occupancy-projected-legend { color: #d35400; font-weight: 600; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
+  <div>
+    <h1 class="mb-1">Monthly Occupancy</h1>
+    <p class="text-muted mb-0">Enrollment by department at month end, shown as a percentage of current capacity.</p>
+  </div>
+  <a class="btn btn-outline-primary" href="{% url 'planning-dashboard' %}">Center Overview</a>
+</div>
+
+<p class="small text-muted"><span class="occupancy-projected-legend">Orange values</span> are projected for the current month using planned moves and future placements. Future months are left blank.</p>
+
+{% for report in year_reports %}
+  <div class="card shadow-sm mb-4">
+    <div class="table-responsive">
+      <table class="table table-sm table-bordered text-center align-middle mb-0">
+        <thead>
+          <tr>
+            <th class="occupancy-year" colspan="13">{{ report.year }}</th>
+          </tr>
+          <tr>
+            <th scope="col">Department</th>
+            {% for month in report.months %}
+              <th scope="col">{{ month.label|upper }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for department in report.departments %}
+            <tr class="department-{{ department.code|lower }}">
+              <th scope="row">{{ department.name }} ({{ department.capacity }})</th>
+              {% for cell in department.months %}
+                <td class="{% if cell.projected %}occupancy-projected{% endif %}" {% if cell.children is not None %}title="{{ cell.children }} / {{ department.capacity }} enrolled / capacity"{% endif %}>
+                  {% if cell.percent is not None %}{{ cell.percent|floatformat:2 }}%{% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+          <tr class="occupancy-total">
+            <th scope="row">Total</th>
+            {% for cell in report.totals %}
+              <td class="{% if cell.projected %}occupancy-projected{% endif %}" {% if cell.children is not None %}title="{{ cell.children }} / {{ cell.capacity }} enrolled / capacity"{% endif %}>
+                {% if cell.percent is not None %}{{ cell.percent|floatformat:2 }}%{% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% empty %}
+  <div class="alert alert-info">No occupancy data is available yet.</div>
+{% endfor %}
+{% endblock %}

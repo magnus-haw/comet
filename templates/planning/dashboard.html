@@ -10,7 +10,10 @@
       <h1 class="mb-1">Rooms</h1>
       <p class="text-muted mb-0">Today’s roster, upcoming changes, and near-term capacity by classroom.</p>
     </div>
-    <a class="btn btn-outline-primary" href="{% url 'planning-overview' %}">Center Planning</a>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-primary" href="{% url 'planning-overview' %}">Center Planning</a>
+      <a class="btn btn-outline-primary" href="{% url 'planning-occupancy' %}">Monthly Occupancy</a>
+    </div>
   </div>
 
   <!-- Global Stats -->

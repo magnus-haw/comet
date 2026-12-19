@@ -1,4 +1,5 @@
-from datetime import timedelta
+import calendar
+from datetime import date, timedelta
 from collections import Counter, defaultdict
 
 from django.db.models import Q
@@ -163,3 +164,117 @@ def get_center_occupancy_projections():
         "plus_30": compute(today + timedelta(days=30)),
         "plus_60": compute(today + timedelta(days=60)),
     }
+
+
+def build_monthly_occupancy():
+    today = now().date()
+    rooms = list(Room.objects.order_by("min_age_months", "name"))
+    rooms_by_department = defaultdict(list)
+    for room in rooms:
+        rooms_by_department[room.department].append(room)
+
+    earliest_start = Placement.objects.order_by("start_date").values_list("start_date", flat=True).first()
+    first_year = min(earliest_start.year, today.year) if earliest_start else today.year
+    years = range(today.year, first_year - 1, -1)
+
+    department_choices = Room._meta.get_field("department").choices
+    departments = [
+        {
+            "code": code,
+            "name": name,
+            "capacity": sum(room.capacity for room in rooms_by_department.get(code, [])),
+        }
+        for code, name in department_choices
+    ]
+    capacities = {department["code"]: department["capacity"] for department in departments}
+
+    historical_months = []
+    for year in years:
+        for month in range(1, 13):
+            month_end = date(year, month, calendar.monthrange(year, month)[1])
+            if month_end <= today:
+                historical_months.append((year, month, month_end))
+
+    historical_counts = defaultdict(set)
+    if historical_months:
+        first_month_index = min(year * 12 + month - 1 for year, month, _ in historical_months)
+        last_month_index = max(year * 12 + month - 1 for year, month, _ in historical_months)
+        placements = Placement.objects.filter(start_date__lte=today).values_list(
+            "child_id", "room__department", "start_date", "end_date"
+        )
+        for child_id, department, start_date, end_date in placements:
+            start_month_index = max(start_date.year * 12 + start_date.month - 1, first_month_index)
+            last_active_month_index = last_month_index
+            if end_date:
+                last_active_month_index = min(
+                    last_active_month_index,
+                    end_date.year * 12 + end_date.month - 2,
+                )
+            for month_index in range(start_month_index, last_active_month_index + 1):
+                year, zero_based_month = divmod(month_index, 12)
+                month = zero_based_month + 1
+                month_end = date(year, month, calendar.monthrange(year, month)[1])
+                if start_date <= month_end and (end_date is None or end_date > month_end):
+                    historical_counts[(year, month, department)].add(child_id)
+
+    reports = []
+    for year in years:
+        months = [
+            {
+                "number": month,
+                "label": calendar.month_name[month],
+            }
+            for month in range(1, 13)
+        ]
+        department_rows = []
+        totals = []
+
+        for department in departments:
+            department_months = []
+            for month in range(1, 13):
+                month_end = date(year, month, calendar.monthrange(year, month)[1])
+                projected = year == today.year and month == today.month and month_end > today
+                if month_end <= today:
+                    children = len(historical_counts[(year, month, department["code"])])
+                elif projected:
+                    children = sum(room.occupancy(month_end) for room in rooms_by_department.get(department["code"], []))
+                else:
+                    children = None
+
+                capacity = department["capacity"]
+                department_months.append({
+                    "children": children,
+                    "percent": round(children / capacity * 100, 2) if children is not None and capacity else None,
+                    "projected": projected,
+                })
+
+            department_rows.append({
+                "code": department["code"],
+                "name": department["name"],
+                "capacity": department["capacity"],
+                "months": department_months,
+            })
+
+        for month in range(1, 13):
+            month_values = [row["months"][month - 1] for row in department_rows]
+            children = (
+                sum(value["children"] for value in month_values if value["children"] is not None)
+                if any(value["children"] is not None for value in month_values)
+                else None
+            )
+            total_capacity = sum(capacities.values())
+            totals.append({
+                "children": children,
+                "capacity": total_capacity,
+                "percent": round(children / total_capacity * 100, 2) if children is not None and total_capacity else None,
+                "projected": any(value["projected"] for value in month_values),
+            })
+
+        reports.append({
+            "year": year,
+            "months": months,
+            "departments": department_rows,
+            "totals": totals,
+        })
+
+    return reports
