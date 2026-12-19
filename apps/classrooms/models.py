@@ -8,6 +8,7 @@ DEPARTMENTS = [
     ("TL", "Toddler"),
     ("TR", "Preschool Transition"),
     ("PS", "Preschool"),
+    ("PK", "Pre-Kindergarten"),
 ]
 
 from django.utils.timezone import now
